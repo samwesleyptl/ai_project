@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Adaptive RAG — AI Knowledge Assistant</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --bg: #0a0a0f; --surface: #12121a; --surface2: #1a1a2e;
+            --border: rgba(255,255,255,0.06); --text: #e4e4e7; --text-muted: #71717a;
+            --primary: #7c3aed; --primary-glow: rgba(124,58,237,0.3);
+            --accent: #06b6d4; --success: #10b981; --danger: #ef4444;
+            --glass: rgba(255,255,255,0.03); --radius: 16px;
+        }
+        body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; }
+        body::before { content: ''; position: fixed; top: -50%; left: -50%; width: 200%; height: 200%; background: radial-gradient(circle at 30% 20%, rgba(124,58,237,0.08) 0%, transparent 50%), radial-gradient(circle at 70% 80%, rgba(6,182,212,0.06) 0%, transparent 50%); pointer-events: none; z-index: 0; }
+
+        .app { display: grid; grid-template-columns: 320px 1fr; height: 100vh; position: relative; z-index: 1; }
+
+        /* ── Sidebar ── */
+        .sidebar { background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 24px; gap: 24px; }
+        .logo { display: flex; align-items: center; gap: 12px; }
+        .logo-icon { width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg, var(--primary), var(--accent)); display: flex; align-items: center; justify-content: center; font-size: 18px; }
+        .logo h1 { font-size: 18px; font-weight: 700; background: linear-gradient(135deg, #fff, var(--accent)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .logo span { font-size: 11px; color: var(--text-muted); display: block; font-weight: 400; }
+
+        .status-card { background: var(--glass); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+        .status-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; padding: 6px 0; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+        .status-dot.ok { background: var(--success); box-shadow: 0 0 8px var(--success); }
+        .status-dot.err { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+
+        /* ── Upload Area ── */
+        .upload-zone { border: 2px dashed var(--border); border-radius: var(--radius); padding: 24px; text-align: center; cursor: pointer; transition: all 0.3s ease; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+        .upload-zone:hover, .upload-zone.dragover { border-color: var(--primary); background: var(--primary-glow); }
+        .upload-zone svg { width: 40px; height: 40px; stroke: var(--text-muted); }
+        .upload-zone p { font-size: 13px; color: var(--text-muted); }
+        .upload-zone .btn-browse { background: var(--primary); color: #fff; border: none; padding: 8px 20px; border-radius: 8px; font-size: 13px; cursor: pointer; font-weight: 500; transition: transform 0.2s; }
+        .upload-zone .btn-browse:hover { transform: scale(1.05); }
+        #file-input { display: none; }
+
+        .upload-status { font-size: 12px; padding: 8px 12px; border-radius: 8px; margin-top: 4px; display: none; }
+        .upload-status.success { display: block; background: rgba(16,185,129,0.1); color: var(--success); border: 1px solid rgba(16,185,129,0.2); }
+        .upload-status.error { display: block; background: rgba(239,68,68,0.1); color: var(--danger); border: 1px solid rgba(239,68,68,0.2); }
+
+        /* ── Chat Area ── */
+        .chat-area { display: flex; flex-direction: column; height: 100vh; }
+        .chat-header { padding: 20px 32px; border-bottom: 1px solid var(--border); background: var(--surface); display: flex; align-items: center; justify-content: space-between; }
+        .chat-header h2 { font-size: 16px; font-weight: 600; }
+
+        .messages { flex: 1; overflow-y: auto; padding: 32px; display: flex; flex-direction: column; gap: 20px; scroll-behavior: smooth; }
+        .messages::-webkit-scrollbar { width: 4px; }
+        .messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+        .msg { max-width: 75%; animation: fadeIn 0.4s ease; }
+        .msg.user { align-self: flex-end; }
+        .msg.assistant { align-self: flex-start; }
+
+        .msg-bubble { padding: 14px 18px; border-radius: 16px; font-size: 14px; line-height: 1.6; }
+        .msg.user .msg-bubble { background: linear-gradient(135deg, var(--primary), #6d28d9); color: #fff; border-bottom-right-radius: 4px; }
+        .msg.assistant .msg-bubble { background: var(--surface2); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+
+        .msg-meta { font-size: 11px; color: var(--text-muted); margin-top: 6px; padding: 0 4px; }
+        .msg.user .msg-meta { text-align: right; }
+
+        .sources { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+        .source-tag { font-size: 11px; background: rgba(124,58,237,0.15); color: var(--primary); padding: 3px 10px; border-radius: 20px; border: 1px solid rgba(124,58,237,0.2); }
+
+        /* ── Input Bar ── */
+        .input-bar { padding: 20px 32px; border-top: 1px solid var(--border); background: var(--surface); }
+        .input-wrap { display: flex; gap: 12px; align-items: center; background: var(--surface2); border: 1px solid var(--border); border-radius: 14px; padding: 6px 6px 6px 18px; transition: border-color 0.3s; }
+        .input-wrap:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-glow); }
+        .input-wrap input { flex: 1; background: none; border: none; outline: none; color: var(--text); font-size: 14px; font-family: inherit; }
+        .input-wrap input::placeholder { color: var(--text-muted); }
+        .btn-send { width: 42px; height: 42px; border-radius: 10px; background: linear-gradient(135deg, var(--primary), var(--accent)); border: none; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: transform 0.2s, opacity 0.2s; }
+        .btn-send:hover { transform: scale(1.08); }
+        .btn-send:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+        /* ── Loading ── */
+        .typing { display: flex; gap: 4px; padding: 14px 18px; }
+        .typing span { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); animation: bounce 1.4s infinite ease-in-out both; }
+        .typing span:nth-child(1) { animation-delay: -0.32s; }
+        .typing span:nth-child(2) { animation-delay: -0.16s; }
+
+        .welcome { text-align: center; color: var(--text-muted); margin: auto; }
+        .welcome h3 { font-size: 22px; color: var(--text); margin-bottom: 8px; background: linear-gradient(135deg, #fff, var(--accent)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .welcome p { font-size: 14px; max-width: 400px; line-height: 1.6; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+
+        @media (max-width: 768px) {
+            .app { grid-template-columns: 1fr; }
+            .sidebar { display: none; }
+        }
+    </style>
+</head>
+<body>
+<div class="app">
+    <!-- ── Sidebar ── -->
+    <aside class="sidebar">
+        <div class="logo">
+            <div class="logo-icon">🧠</div>
+            <div><h1>AdaptiveRAG</h1><span>LangGraph + Qdrant</span></div>
+        </div>
+
+        <div class="status-card" id="status-card">
+            <div class="status-row"><span><span class="status-dot" id="qdrant-dot"></span>Qdrant</span><span id="qdrant-status">…</span></div>
+            <div class="status-row"><span>Collection</span><span id="col-name">—</span></div>
+            <div class="status-row"><span>Documents</span><span id="doc-count">0</span></div>
+        </div>
+
+        <div class="upload-zone" id="upload-zone">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
+            <p>Drop files here or</p>
+            <button class="btn-browse" onclick="document.getElementById('file-input').click()">Browse Files</button>
+            <p style="font-size:11px; margin-top:4px">.txt, .md, .csv</p>
+            <input type="file" id="file-input" accept=".txt,.md,.csv">
+        </div>
+        <div class="upload-status" id="upload-status"></div>
+    </aside>
+
+    <!-- ── Chat ── -->
+    <main class="chat-area">
+        <header class="chat-header">
+            <h2>💬 Knowledge Chat</h2>
+            <span style="font-size:12px; color:var(--text-muted)" id="pipeline-info"></span>
+        </header>
+
+        <div class="messages" id="messages">
+            <div class="welcome">
+                <h3>Ask anything about your documents</h3>
+                <p>Upload documents in the sidebar, then ask questions. The Adaptive RAG pipeline will retrieve, grade, and generate answers with source citations.</p>
+            </div>
+        </div>
+
+        <div class="input-bar">
+            <div class="input-wrap">
+                <input type="text" id="query-input" placeholder="Ask a question…" autocomplete="off">
+                <button class="btn-send" id="btn-send" onclick="sendQuery()">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                </button>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script>
+const messagesEl = document.getElementById('messages');
+const queryInput = document.getElementById('query-input');
+const btnSend = document.getElementById('btn-send');
+const uploadZone = document.getElementById('upload-zone');
+const fileInput = document.getElementById('file-input');
+const uploadStatus = document.getElementById('upload-status');
+let welcomeVisible = true;
+
+// ── Health check ─────────────────────────────────────────────────
+async function checkHealth() {
+    try {
+        const r = await fetch('/api/health');
+        const d = await r.json();
+        const dot = document.getElementById('qdrant-dot');
+        dot.className = 'status-dot ' + (d.qdrant === 'connected' ? 'ok' : 'err');
+        document.getElementById('qdrant-status').textContent = d.qdrant;
+        document.getElementById('col-name').textContent = d.collection;
+        document.getElementById('doc-count').textContent = d.document_count;
+    } catch { document.getElementById('qdrant-dot').className = 'status-dot err'; }
+}
+checkHealth();
+setInterval(checkHealth, 15000);
+
+// ── Chat ─────────────────────────────────────────────────────────
+function addMessage(role, text, sources, meta) {
+    if (welcomeVisible) { messagesEl.innerHTML = ''; welcomeVisible = false; }
+    const msg = document.createElement('div');
+    msg.className = 'msg ' + role;
+    let html = `<div class="msg-bubble">${text.replace(/\n/g, '<br>')}</div>`;
+    if (sources && sources.length) {
+        html += '<div class="sources">' + sources.map(s => `<span class="source-tag">📄 ${s.source}</span>`).join('') + '</div>';
+    }
+    if (meta) html += `<div class="msg-meta">${meta}</div>`;
+    msg.innerHTML = html;
+    messagesEl.appendChild(msg);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function showTyping() {
+    const el = document.createElement('div');
+    el.className = 'msg assistant'; el.id = 'typing';
+    el.innerHTML = '<div class="msg-bubble"><div class="typing"><span></span><span></span><span></span></div></div>';
+    messagesEl.appendChild(el);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+function hideTyping() { const el = document.getElementById('typing'); if (el) el.remove(); }
+
+async function sendQuery() {
+    const q = queryInput.value.trim();
+    if (!q) return;
+    queryInput.value = '';
+    btnSend.disabled = true;
+    addMessage('user', q);
+    showTyping();
+    try {
+        const r = await fetch('/api/query', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q }) });
+        const d = await r.json();
+        hideTyping();
+        if (r.ok) {
+            const meta = `Route: ${d.route || 'retrieve'} · Retries: ${d.retries || 0}`;
+            document.getElementById('pipeline-info').textContent = meta;
+            addMessage('assistant', d.answer, d.sources, meta);
+        } else {
+            addMessage('assistant', '⚠️ ' + (d.error || 'Something went wrong.'));
+        }
+    } catch (e) { hideTyping(); addMessage('assistant', '⚠️ Network error: ' + e.message); }
+    btnSend.disabled = false;
+    queryInput.focus();
+}
+
+queryInput.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendQuery(); } });
+
+// ── File Upload ──────────────────────────────────────────────────
+['dragover','dragenter'].forEach(ev => uploadZone.addEventListener(ev, e => { e.preventDefault(); uploadZone.classList.add('dragover'); }));
+['dragleave','drop'].forEach(ev => uploadZone.addEventListener(ev, e => { e.preventDefault(); uploadZone.classList.remove('dragover'); }));
+uploadZone.addEventListener('drop', e => { if (e.dataTransfer.files.length) uploadFile(e.dataTransfer.files[0]); });
+fileInput.addEventListener('change', () => { if (fileInput.files.length) uploadFile(fileInput.files[0]); });
+
+async function uploadFile(file) {
+    uploadStatus.className = 'upload-status'; uploadStatus.style.display = 'none';
+    const fd = new FormData(); fd.append('file', file);
+    try {
+        const r = await fetch('/api/ingest', { method: 'POST', body: fd });
+        const d = await r.json();
+        if (r.ok) {
+            uploadStatus.className = 'upload-status success';
+            uploadStatus.textContent = `✓ ${d.filename} — ${d.chunks} chunks ingested`;
+        } else {
+            uploadStatus.className = 'upload-status error';
+            uploadStatus.textContent = '✗ ' + (d.error || 'Upload failed');
+        }
+        uploadStatus.style.display = 'block';
+        checkHealth();
+    } catch (e) {
+        uploadStatus.className = 'upload-status error';
+        uploadStatus.textContent = '✗ ' + e.message;
+        uploadStatus.style.display = 'block';
+    }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# Django & REST
+Django>=5.1
+djangorestframework>=3.15
+django-cors-headers>=4.4
+
+# LangChain ecosystem
+langchain>=0.3
+langchain-openai>=0.2
+langchain-qdrant>=0.2
+langchain-community>=0.3
+langchain-text-splitters>=0.3
+
+# LangGraph
+langgraph>=0.2
+
+# Vector DB client
+qdrant-client>=1.12
+
+# Utilities
+python-dotenv>=1.0
+python-multipart>=0.0.12
+uvicorn>=0.32
+gunicorn>=23.0
